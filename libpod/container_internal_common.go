@@ -2236,7 +2236,7 @@ func (c *Container) makeBindMounts() error {
 
 				// add the newly added container to the hosts file
 				// we always use 127.0.0.1 as ip since they have the same netns
-				err = etchosts.Add(hostsPath, getLocalhostHostEntry(c))
+				err = etchosts.Add(hostsPath, getLocalhostHostEntryWithHostname(c))
 				lock.Unlock()
 				if err != nil {
 					return fmt.Errorf("creating hosts file for container %s which depends on container %s: %w", c.ID(), depCtr.ID(), err)
@@ -2567,8 +2567,23 @@ func (c *Container) removeNameserver(ips []string) error {
 	return nil
 }
 
+// getLocalhostHostEntry returns the entry used to remove the container from
+// the hosts file of its netns container. It only holds the container name,
+// because the hostname may be shared with other containers (e.g. in a pod) and
+// etchosts.Remove() drops every line where one of the names matches.
 func getLocalhostHostEntry(c *Container) etchosts.HostEntries {
 	return etchosts.HostEntries{{IP: "127.0.0.1", Names: []string{c.config.Name}}}
+}
+
+// getLocalhostHostEntryWithHostname returns the entry added to the hosts file
+// of the netns container. It also holds the container hostname when the
+// container has its own UTS namespace, so --hostname resolves inside it.
+func getLocalhostHostEntryWithHostname(c *Container) etchosts.HostEntries {
+	names := []string{c.config.Name}
+	if hostname := c.NetworkHostname(); hostname != "" && hostname != c.config.Name {
+		names = []string{hostname, c.config.Name}
+	}
+	return etchosts.HostEntries{{IP: "127.0.0.1", Names: names}}
 }
 
 // getHostsEntries returns the container ip host entries for the correct netmode

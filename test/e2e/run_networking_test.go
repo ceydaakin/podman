@@ -679,6 +679,24 @@ EXPOSE 2004-2005/tcp`, ALPINE)
 		Expect(exec4.OutputToString()).To(ContainSubstring("192.0.2.2 test1"))
 	})
 
+	It("podman run --net container: /etc/hosts contains --hostname", func() {
+		ctrName := "netbase"
+		ctr1 := podmanTest.Podman([]string{"run", "-d", "--name", ctrName, "--hostname", ctrName, ALPINE, "top"})
+		ctr1.WaitWithDefaultTimeout()
+		Expect(ctr1).Should(ExitCleanly())
+
+		ctr2 := podmanTest.Podman([]string{"run", "--rm", "--net=container:" + ctrName, "--name", "joinerctr", "--hostname", "joiner", ALPINE, "cat", "/etc/hosts"})
+		ctr2.WaitWithDefaultTimeout()
+		Expect(ctr2).Should(ExitCleanly())
+		Expect(ctr2.OutputToString()).To(ContainSubstring("127.0.0.1 joiner joinerctr"))
+
+		// the entry must be removed again once the joining container is gone
+		exec := podmanTest.Podman([]string{"exec", ctrName, "cat", "/etc/hosts"})
+		exec.WaitWithDefaultTimeout()
+		Expect(exec).Should(ExitCleanly())
+		Expect(exec.OutputToString()).ToNot(ContainSubstring("joiner"))
+	})
+
 	It("podman run /etc/hosts contains --hostname", func() {
 		session := podmanTest.Podman([]string{"run", "--rm", "--hostname", "foohostname", ALPINE, "grep", "foohostname", "/etc/hosts"})
 		session.WaitWithDefaultTimeout()
